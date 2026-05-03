@@ -8,17 +8,17 @@ external infrastructure.
 from __future__ import annotations
 
 import time
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from relstorage_aws_identity.driver import (
     DEFAULT_TOKEN_CACHE_TTL,
     IAMPsycopg2Driver,
+    MissingDSNUserError,
     inject_iam_password,
     parse_dsn,
 )
-
 
 # ---------------------------------------------------------------------------
 # parse_dsn
@@ -71,9 +71,7 @@ class TestInjectIamPassword:
         assert "old" not in result
 
     def test_preserves_existing_sslmode(self):
-        result = inject_iam_password(
-            "host=db user=alice sslmode=verify-full", "tok"
-        )
+        result = inject_iam_password("host=db user=alice sslmode=verify-full", "tok")
         assert "sslmode=verify-full" in result
         # Must not add a second sslmode
         assert result.count("sslmode=") == 1
@@ -183,6 +181,7 @@ class TestGetIamToken:
         driver = IAMPsycopg2Driver.__new__(IAMPsycopg2Driver)
         driver._token_cache = {}
         import os
+
         driver.token_cache_ttl = int(os.environ.get("RS_IAM_TOKEN_CACHE_TTL", DEFAULT_TOKEN_CACHE_TTL))
         assert driver.token_cache_ttl == 120
 
@@ -265,9 +264,8 @@ class TestConnectWithIsolation:
 
     def test_raises_when_no_user_in_dsn(self):
         driver = self._make_driver_simple()
-        with patch.object(driver, "_get_iam_token"):
-            with pytest.raises(ValueError, match="user"):
-                driver.connect_with_isolation("host=myhost port=5432 dbname=mydb")
+        with patch.object(driver, "_get_iam_token"), pytest.raises(MissingDSNUserError):
+            driver.connect_with_isolation("host=myhost port=5432 dbname=mydb")
 
     def test_default_host_and_port_when_absent(self):
         driver = self._make_driver_simple()
@@ -292,17 +290,17 @@ class TestConnectWithIsolation:
 
 class TestDriverRegistration:
     def test_driver_registered_after_import(self):
-        import relstorage_aws_identity  # noqa: F401 — triggers registration
         from relstorage.adapters.postgresql import drivers as pg_drivers
 
-        names = [f.driver_name for f in pg_drivers.known_driver_factories()]
+        import relstorage_aws_identity  # noqa: F401 — triggers registration
+
+        names = [f.driver_name for f in pg_drivers.known_driver_factories()]  # ty: ignore[unresolved-attribute]
         assert "psycopg2+iam" in names
 
     def test_double_import_does_not_duplicate(self):
-        import relstorage_aws_identity  # noqa: F401
-        import relstorage_aws_identity  # noqa: F401
-
         from relstorage.adapters.postgresql import drivers as pg_drivers
 
-        names = [f.driver_name for f in pg_drivers.known_driver_factories()]
+        import relstorage_aws_identity  # noqa: F401
+
+        names = [f.driver_name for f in pg_drivers.known_driver_factories()]  # ty: ignore[unresolved-attribute]
         assert names.count("psycopg2+iam") == 1

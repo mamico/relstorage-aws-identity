@@ -28,14 +28,14 @@ def _register_driver() -> None:
     from .driver import IAMPsycopg2Driver
 
     new_factory = _ClassDriverFactory(IAMPsycopg2Driver)
-    existing = list(pg_drivers.known_driver_factories())
+    existing = list(pg_drivers.known_driver_factories())  # ty: ignore[unresolved-attribute]
 
     if new_factory in existing:
         return  # already registered
 
     existing.append(new_factory)
 
-    pg_drivers.known_driver_factories = lambda: sorted(
+    pg_drivers.known_driver_factories = lambda: sorted(  # ty: ignore[unresolved-attribute]
         existing,
         key=lambda f: f.PRIORITY if not PYPY else f.PRIORITY_PYPY,
     )

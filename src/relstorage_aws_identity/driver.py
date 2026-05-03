@@ -39,12 +39,18 @@ import re
 import time
 
 import boto3
-from zope.interface import implementer
-
-from relstorage.adapters.interfaces import IDBDriver
 from relstorage.adapters.postgresql.drivers.psycopg2 import Psycopg2Driver
 
-__all__ = ["IAMPsycopg2Driver"]
+__all__ = ["IAMPsycopg2Driver", "MissingDSNUserError"]
+
+
+class MissingDSNUserError(ValueError):
+    """Raised when the DSN contains no 'user' or 'username' key.
+
+    IAM DB authentication requires a database username to generate the
+    RDS auth token; without it the driver cannot proceed.
+    """
+
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +62,7 @@ DEFAULT_TOKEN_CACHE_TTL = 840
 # ---------------------------------------------------------------------------
 
 # Matches key=value or key='quoted value' in a libpq connection string.
-_DSN_PAIR_RE = re.compile(
-    r"""(\w+)\s*=\s*(?:'((?:[^'\\]|\\.)*)'|(\S+))"""
-)
+_DSN_PAIR_RE = re.compile(r"""(\w+)\s*=\s*(?:'((?:[^'\\]|\\.)*)'|(\S+))""")
 
 
 def parse_dsn(dsn: str) -> dict[str, str]:
@@ -114,7 +118,6 @@ def inject_iam_password(dsn: str, token: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-@implementer(IDBDriver)
 class IAMPsycopg2Driver(Psycopg2Driver):
     """psycopg2 RelStorage driver that authenticates via AWS IAM RDS tokens.
 
@@ -135,9 +138,7 @@ class IAMPsycopg2Driver(Psycopg2Driver):
 
     def __init__(self) -> None:
         super().__init__()
-        self.token_cache_ttl: int = int(
-            os.environ.get("RS_IAM_TOKEN_CACHE_TTL", DEFAULT_TOKEN_CACHE_TTL)
-        )
+        self.token_cache_ttl: int = int(os.environ.get("RS_IAM_TOKEN_CACHE_TTL", DEFAULT_TOKEN_CACHE_TTL))
         # {(host, port, user): (token: str, expires_at: float)}
         self._token_cache: dict[tuple[str, str, str], tuple[str, float]] = {}
 
@@ -189,9 +190,7 @@ class IAMPsycopg2Driver(Psycopg2Driver):
         user = params.get("user") or params.get("username", "")
 
         if not user:
-            raise ValueError(
-                "IAM authentication requires a 'user' (or 'username') key in the DSN"
-            )
+            raise MissingDSNUserError
 
         token = self._get_iam_token(host, port, user)
         dsn_with_token = inject_iam_password(dsn, token)
