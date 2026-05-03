@@ -17,6 +17,13 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
+dependencies = [
+    "relstorage>=4.0",
+    "boto3>=1.20",
+]
+
+[project.optional-dependencies]
+psycopg2 = ["psycopg2>=2.9"]
 
 [project.urls]
 Homepage = "https://mamico.github.io/relstorage-aws-identity/"
